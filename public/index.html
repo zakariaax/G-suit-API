@@ -21,6 +21,8 @@
     <button class="tab" data-tab="bulk">Bulk create</button>
     <button class="tab" data-tab="rename">Change domain</button>
     <button class="tab" data-tab="history">History</button>
+    <button class="tab" data-tab="manage">Manage account</button>
+    <button class="tab" data-tab="guide">Setup guide</button>
   </nav>
 </header>
 
@@ -260,6 +262,204 @@
         <div class="tablewrap short">
           <table><thead><tr><th>#</th><th>Time</th><th>Name</th><th>Email</th><th>Password</th><th>Result</th></tr></thead><tbody id="hUsers"><tr><td colspan="6" class="muted center">Click a run on the left to see its users.</td></tr></tbody></table>
         </div>
+      </div>
+    </div>
+  </section>
+  <!-- MANAGE ACCOUNT -->
+  <section id="tab-manage" class="panel" hidden>
+    <div class="cols">
+      <div class="card">
+        <div class="runhead"><h2>Pick an account</h2><button class="btn ghost sm" id="mRefreshList">↻ Refresh</button></div>
+        <input id="mSearch" type="search" placeholder="Search by name or email" style="margin:0 0 8px">
+        <div class="tablewrap short">
+          <table><tbody id="mList"><tr><td class="muted center">Loading…</td></tr></tbody></table>
+        </div>
+      </div>
+      <div id="mEmpty" class="card"><p class="muted center" style="margin:30px 0">Pick an account on the left to see and change everything about it.<br>You can also click <strong>Manage</strong> next to a user on the Users tab.</p></div>
+      <div id="mAccount" hidden>
+        <div class="card acct-head">
+          <div class="avatar" id="mAvatar"></div>
+          <div class="grow">
+            <h2 id="mName" style="margin:0"></h2>
+            <div class="muted" id="mEmail"></div>
+            <div id="mPills" style="margin-top:6px"></div>
+          </div>
+          <button class="btn ghost sm" id="mReload">↻ Reload</button>
+        </div>
+        <div class="facts" id="mFacts"></div>
+        <p class="note" id="mSelfNote" hidden style="margin:0 0 14px">This is the admin account the app signs in as. To keep the app working, suspend, delete, password, admin role and sign-out are locked for it.</p>
+
+        <div class="card section">
+          <h3>Profile</h3>
+          <form id="mProfile" class="grid2" autocomplete="off">
+            <label>First name<input name="firstName" required></label>
+            <label>Last name<input name="lastName" required></label>
+            <label>Job title<input name="title"></label>
+            <label>Department<input name="department"></label>
+            <label>Work phone<input name="phone"></label>
+            <label>Organizational unit
+              <select name="orgUnitSel" id="mOuSel"></select>
+              <input name="orgUnit" id="mOuTxt" placeholder="/ or /Sales" hidden>
+            </label>
+            <label>Recovery email<input name="recoveryEmail" type="email" placeholder="someone@gmail.com"></label>
+            <label>Recovery phone<input name="recoveryPhone" placeholder="+212600000000"></label>
+            <label class="check full"><input type="checkbox" name="gal"> Show in the company directory (Global Address List)</label>
+            <div class="full"><button class="btn primary" type="submit">Save profile</button></div>
+          </form>
+        </div>
+
+        <div class="card section">
+          <h3>Password</h3>
+          <form id="mPw" autocomplete="off">
+            <div class="seg">
+              <label><input type="radio" name="pwMode" value="random" checked> Random</label>
+              <label><input type="radio" name="pwMode" value="own"> Set my own</label>
+            </div>
+            <label id="mOwnPwWrap" hidden>New password
+              <div class="joined"><input name="password" minlength="8" placeholder="At least 8 characters"><button type="button" class="btn ghost" data-gen="password">Generate</button></div>
+            </label>
+            <label class="check"><input type="checkbox" name="changePw"> Ask the user to change it at next sign-in</label>
+            <div class="actions"><button class="btn primary self-lock" type="submit">Reset password</button></div>
+            <div class="note okbox" id="mPwDone" hidden></div>
+          </form>
+        </div>
+
+        <div class="card section">
+          <h3>Status and role</h3>
+          <div class="rowline"><div><strong>Account status</strong><div class="muted small" id="mStatusTxt"></div></div><button class="btn ghost self-lock" id="mSuspend"></button></div>
+          <div class="rowline"><div><strong>Super admin</strong><div class="muted small" id="mAdminTxt"></div></div><button class="btn ghost self-lock" id="mAdmin"></button></div>
+          <div class="rowline"><div><strong>Change password at next sign-in</strong><div class="muted small" id="mForceTxt"></div></div><button class="btn ghost" id="mForce"></button></div>
+        </div>
+
+        <div class="card section">
+          <h3>Email address and aliases</h3>
+          <form id="mRename" autocomplete="off">
+            <label>Change the main email
+              <div class="joined"><input name="username" required><span>@</span><select name="domain" class="domainSel"></select></div>
+            </label>
+            <label class="check"><input type="checkbox" name="keepAlias" checked> Keep the old address as an alias (mail to it still arrives)</label>
+            <div class="actions"><button class="btn primary self-lock" type="submit">Change email…</button></div>
+          </form>
+          <hr class="sep">
+          <strong>Aliases</strong> <span class="muted small">(extra addresses that deliver to this mailbox)</span>
+          <ul class="aliases" id="mAliases"></ul>
+          <form id="mAlias" autocomplete="off">
+            <div class="joined"><input name="username" placeholder="sales" required><span>@</span><select name="domain" class="domainSel"></select><button class="btn ghost" type="submit">Add alias</button></div>
+          </form>
+        </div>
+
+        <div class="card section">
+          <h3>Security</h3>
+          <p class="muted small" id="mSecNote">These need the optional scope <code>admin.directory.user.security</code>. See the Setup guide.</p>
+          <div class="rowline"><div><strong>Sign out everywhere</strong><div class="muted small">Ends the user's sessions on all devices and browsers.</div></div><button class="btn ghost self-lock" id="mSignout">Sign out</button></div>
+          <div class="rowline"><div><strong>Backup verification codes</strong><div class="muted small">One-time codes to get past 2-step verification.</div></div><div class="actions" style="margin:0"><button class="btn ghost" id="mCodesShow">Show</button><button class="btn ghost" id="mCodesNew">Make new codes</button></div></div>
+          <div class="codes" id="mCodes" hidden></div>
+          <div class="rowline"><div><strong>2-step verification</strong><div class="muted small" id="m2svTxt"></div></div><button class="btn ghost self-lock" id="m2sv">Turn off</button></div>
+        </div>
+
+        <div class="card section dangerzone">
+          <h3>Delete account</h3>
+          <p class="muted small">Deletes the user with their mail and Drive files. An admin can restore it from the Admin console for about 20 days.</p>
+          <button class="btn danger self-lock" id="mDelete">Delete this account…</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETUP GUIDE -->
+  <section id="tab-guide" class="panel" hidden>
+    <div class="guide">
+      <div class="card">
+        <h2>Setup guide</h2>
+        <p class="muted">Follow these steps once to connect this app to a Google Workspace. You need to be a <strong>super admin</strong> of the Workspace, and it takes about 10 minutes. Values like <code>your-project-id</code> or <code>admin@yourdomain.com</code> are placeholders: use your own.</p>
+        <div class="actions"><button class="btn primary" id="gCheck">✔ Check my setup</button><span class="muted small" id="gCheckNote" style="align-self:center"></span></div>
+        <div id="gResult"></div>
+      </div>
+
+      <ol class="steps">
+        <li class="card">
+          <h3>Create a Google Cloud project</h3>
+          <p>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com/projectcreate</a>, sign in with your Workspace admin account, give the project a name (for example <code>workspace-user-manager</code>) and click <strong>Create</strong>. Note its <strong>Project ID</strong>, for example <code>your-project-id</code>.</p>
+          <p class="muted small">Already have a project? Skip this and just pick it in the project selector at the top of the page.</p>
+        </li>
+        <li class="card">
+          <h3>Enable the Admin SDK API</h3>
+          <p>Open <a href="https://console.cloud.google.com/apis/library/admin.googleapis.com" target="_blank" rel="noopener">APIs &amp; Services › Library › Admin SDK API</a>, make sure your project is selected at the top, and click <strong>Enable</strong>.</p>
+          <p class="muted small">Without this you get the error <em>"Admin SDK API has not been used in project…"</em>. After enabling, wait a minute.</p>
+        </li>
+        <li class="card">
+          <h3>Create a service account</h3>
+          <p>Open <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noopener">IAM &amp; Admin › Service accounts</a> and click <strong>Create service account</strong>. Give it a name (for example <code>user-manager</code>), click <strong>Create and continue</strong>, skip the optional roles, and click <strong>Done</strong>.</p>
+          <p class="muted small">It gets an address like <code>user-manager@your-project-id.iam.gserviceaccount.com</code>. It needs no Cloud roles: its power comes from step 5.</p>
+        </li>
+        <li class="card">
+          <h3>Download the JSON key</h3>
+          <p>Click the service account, open the <strong>Keys</strong> tab, then <strong>Add key › Create new key › JSON › Create</strong>. A <code>.json</code> file downloads.</p>
+          <p>On the <strong>Details</strong> tab, copy the <strong>Unique ID</strong> (a long number like <code>123456789012345678901</code>). That's the <strong>client ID</strong> for the next step. It's also the <code>client_id</code> inside the JSON file.</p>
+          <p class="warnbox">This file is a password for your whole Workspace. Never email it, paste it in a chat or put it on GitHub. If it leaks, delete that key on the Keys tab and make a new one.</p>
+          <p class="muted small">If Google says key creation is disabled, an organization policy blocks it: in <em>IAM &amp; Admin › Organization policies</em>, a Cloud admin must allow <code>iam.disableServiceAccountKeyCreation</code> for this project.</p>
+        </li>
+        <li class="card">
+          <h3>Allow domain-wide delegation in the Admin console</h3>
+          <p>Open <a href="https://admin.google.com/ac/owl/domainwidedelegation" target="_blank" rel="noopener">admin.google.com › Security › Access and data control › API controls › Manage domain-wide delegation</a> and click <strong>Add new</strong>.</p>
+          <p><strong>Client ID:</strong> <code id="gClientId">123456789012345678901</code> <button class="btn ghost sm" data-copy="gClientId">Copy</button></p>
+          <p><strong>OAuth scopes</strong> (paste the whole line, comma-separated, no spaces):</p>
+          <div class="copyline"><code id="gScopes">https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.domain.readonly,https://www.googleapis.com/auth/admin.directory.orgunit.readonly,https://www.googleapis.com/auth/admin.directory.user.security</code><button class="btn ghost sm" data-copy="gScopes">Copy</button></div>
+          <table class="scopes"><thead><tr><th>Scope</th><th>Needed?</th><th>What it's for</th></tr></thead><tbody>
+            <tr><td><code>admin.directory.user</code></td><td><span class="pill err">Required</span></td><td>List, create, edit, suspend, rename, delete users, aliases, admin role</td></tr>
+            <tr><td><code>admin.directory.domain.readonly</code></td><td><span class="pill wait">Optional</span></td><td>Show all your domains in the domain pickers</td></tr>
+            <tr><td><code>admin.directory.orgunit.readonly</code></td><td><span class="pill wait">Optional</span></td><td>Pick an organizational unit from a list</td></tr>
+            <tr><td><code>admin.directory.user.security</code></td><td><span class="pill wait">Optional</span></td><td>Sign out everywhere, backup codes, turn off 2-step verification</td></tr>
+          </tbody></table>
+          <p>Click <strong>Authorize</strong>. Changes can take a few minutes (sometimes up to an hour) to work.</p>
+          <p class="muted small">Adding a scope later? Edit the same client ID entry and replace the scope line: don't add a second entry.</p>
+        </li>
+        <li class="card">
+          <h3>Pick the admin the app acts as</h3>
+          <p>The app signs in "as" one Workspace user. It must be a <strong>super admin</strong>, for example <code>admin@yourdomain.com</code>. Everything the app does shows in the Admin console audit log under that name.</p>
+          <p class="muted small">The app never suspends, deletes or demotes this account, so you can't lock yourself out.</p>
+        </li>
+        <li class="card">
+          <h3>Put the files in the app folder</h3>
+          <p>1. Move the downloaded JSON key into the <code>workspace-user-manager</code> folder and rename it to <code>service-account.json</code>.</p>
+          <p>2. Make <code>config.json</code> in the same folder (copy <code>config.example.json</code>; <code>start.command</code> does this for you the first time) and fill it in:</p>
+<pre>{
+  "keyFile": "./service-account.json",
+  "adminEmail": "admin@yourdomain.com",
+  "domain": "yourdomain.com",
+  "port": 3000
+}</pre>
+          <p class="muted small">Optional: <code>"extraDomains": ["other.com"]</code> lists extra domains if the domain scope isn't allowed.</p>
+          <p>The folder should look like this:</p>
+<pre>workspace-user-manager/
+├── service-account.json   ← your key (keep private)
+├── config.json            ← your settings
+├── start.command
+├── server.js
+└── public/</pre>
+        </li>
+        <li class="card">
+          <h3>Install Node.js and start the app</h3>
+          <p>Install Node.js (LTS) from <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>. To check, open Terminal and type <code>node -v</code>.</p>
+          <p>Then double-click <strong>start.command</strong>. The first time, macOS may block it: right-click it, choose <strong>Open</strong>, then <strong>Open</strong> again. It installs what it needs and opens <code>http://localhost:3000</code>.</p>
+          <p>Or in Terminal:</p>
+<pre>cd path/to/workspace-user-manager
+npm install
+npm start</pre>
+          <p>Keep the Terminal window open while you use the app. Close it to stop the app. Then come back here and click <strong>Check my setup</strong>.</p>
+        </li>
+      </ol>
+
+      <div class="card">
+        <h3>Common errors</h3>
+        <table class="scopes"><thead><tr><th>Error</th><th>What to do</th></tr></thead><tbody>
+          <tr><td><code>unauthorized_client</code></td><td>Domain-wide delegation is missing, or the client ID or a scope doesn't match exactly (step 5). Wait a few minutes after a change.</td></tr>
+          <tr><td><code>Admin SDK API has not been used in project…</code></td><td>Enable the Admin SDK API (step 2) in the same project as the key, then wait a minute.</td></tr>
+          <tr><td><code>Not Authorized to access this resource/api</code></td><td><code>adminEmail</code> in config.json is not a super admin (step 6).</td></tr>
+          <tr><td><code>invalid_grant</code></td><td>The key was deleted, <code>adminEmail</code> is wrong, or your Mac's clock is off. Check them, or make a new key.</td></tr>
+          <tr><td><code>Service account key not found</code></td><td>The key isn't named <code>service-account.json</code> or isn't in the app folder (step 7).</td></tr>
+          <tr><td><code>Entity already exists</code></td><td>That email address is already taken by a user, group or alias.</td></tr>
+        </tbody></table>
       </div>
     </div>
   </section>

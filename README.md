@@ -8,34 +8,46 @@ A small web page that runs on your Mac to manage users in your Google Workspace:
   (you set the minimum and maximum seconds). Random names or your own list. Download a CSV with the passwords.
 - **Change domain**: move users' main email to another domain, with a preview, a checkbox per user,
   a random wait between each change, and a typed confirmation. The admin account is always skipped.
+- **History**: every user created from the app, with passwords (saved in `history.json`).
+- **Manage account**: pick one user and manage everything about it: name, job title, phone,
+  recovery email and phone, organizational unit, reset password, suspend or unsuspend, make or remove
+  super admin, force a password change, change the main email, add or remove aliases, sign out
+  everywhere, backup codes, turn off 2-step verification, delete.
+- **Setup guide**: step-by-step setup inside the app, with a **Check my setup** button that tests
+  the key, the Admin SDK API and each scope.
 
-## Optional: show all your domains
+## Scopes (domain-wide delegation)
 
-To list every domain in the domain pickers, add this scope next to the existing one in
-Admin console > Security > API controls > Domain-wide delegation (client ID `111625257283253700990`):
+In Admin console > Security > API controls > Domain-wide delegation, the entry for client ID
+`YOUR_CLIENT_ID` can hold this whole line:
 
 ```
-https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.domain.readonly
+https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.domain.readonly,https://www.googleapis.com/auth/admin.directory.orgunit.readonly,https://www.googleapis.com/auth/admin.directory.user.security
 ```
 
-Without it, the app only offers the `domain` from config.json (plus any listed in `extraDomains`).
+| Scope | Needed? | For |
+|---|---|---|
+| `admin.directory.user` | Required | Everything about users, aliases, admin role |
+| `admin.directory.domain.readonly` | Optional | All your domains in the domain pickers (else config.json `domain` + `extraDomains`) |
+| `admin.directory.orgunit.readonly` | Optional | Org unit picker in Manage account (else you type the path) |
+| `admin.directory.user.security` | Optional | Sign out everywhere, backup codes, turn off 2-step verification |
 
 ## One-time setup (about 5 minutes)
 
 1. **Enable the Admin SDK API** in your Google Cloud project `YOUR_PROJECT_ID`:
    open https://console.cloud.google.com/apis/library/admin.googleapis.com?project=YOUR_PROJECT_ID
    and click **Enable**.
-2. **Make a new service account key** (the old one was pasted in a chat, so treat it as leaked):
+2. **Make a new service account key** (never share it):
    - Go to https://console.cloud.google.com/iam-admin/serviceaccounts?project=YOUR_PROJECT_ID
    - Click the service account you created, open the **Keys** tab.
-   - Delete the old key `dd85a9bf...`, then **Add key > Create new key > JSON**. A file downloads.
+   - Delete any old key you no longer use, then **Add key > Create new key > JSON**. A file downloads.
 3. **Put the key in this folder**: move the downloaded JSON file into this
    `workspace-user-manager` folder and rename it to `service-account.json`.
    Never share or email this file.
 4. **Install Node.js** if you don't have it: https://nodejs.org (pick the LTS version).
    To check, open Terminal and type `node -v`.
 
-Domain-wide delegation for client ID `111625257283253700990` with scope
+Domain-wide delegation for client ID `YOUR_CLIENT_ID` with scope
 `https://www.googleapis.com/auth/admin.directory.user` should already be set up.
 A new key does not change the client ID, so you don't need to redo it.
 

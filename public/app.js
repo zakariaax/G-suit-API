@@ -83,6 +83,7 @@ document.querySelectorAll('.tab').forEach((b) => {
     document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'tab-' + b.dataset.tab));
     if (b.dataset.tab === 'rename') fillFromDomains();
     if (b.dataset.tab === 'history') loadHistory();
+    if (b.dataset.tab === 'manage') renderManageList();
   };
 });
 document.querySelectorAll('[data-gen]').forEach((b) => {
@@ -156,7 +157,8 @@ function renderUsers() {
         <td class="muted">${esc(last)}</td>
         <td class="right">${me ? '<span class="muted small">you</span>' :
           (u.suspended ? `<button class="btn ghost sm" data-unsus="${esc(u.email)}">Unsuspend</button> ` : '') +
-          `<button class="btn danger sm" data-del="${esc(u.email)}">Delete</button>`}</td></tr>`;
+          `<button class="btn danger sm" data-del="${esc(u.email)}">Delete</button>`}
+          <button class="btn ghost sm" data-manage="${esc(u.email)}">Manage</button></td></tr>`;
     }).join('');
   }
   const selectable = list.filter((u) => u.email.toLowerCase() !== adminEmail.toLowerCase());
@@ -174,6 +176,7 @@ async function loadUsers() {
     const cur = $('fDomain').value;
     $('fDomain').innerHTML = '<option value="">All domains</option>' + ds.map((d) => `<option ${d === cur ? 'selected' : ''}>${esc(d)}</option>`).join('');
     renderUsers();
+    renderManageList();
     fillDomainSelects();
   } catch (e) {
     $('users').innerHTML = '<tr><td colspan="6" class="muted center">Could not load users.</td></tr>';
@@ -193,6 +196,7 @@ $('selAll').onchange = () => {
 
 $('users').onclick = async (ev) => {
   const t = ev.target;
+  if (t.dataset.manage) { openManage(t.dataset.manage); return; }
   if (t.dataset.sel) { t.checked ? selected.add(t.dataset.sel) : selected.delete(t.dataset.sel); renderUsers(); return; }
   if (t.dataset.unsus) {
     t.disabled = true;
@@ -588,8 +592,216 @@ window.addEventListener('beforeunload', (e) => {
   if ((bulkRun && !bulkRun.stopped && !$('bulkStop').hidden) || (rnRun && !$('rnStop').hidden)) { e.preventDefault(); e.returnValue = ''; }
 });
 
+// ---------- manage account ----------
+let mUser = null;       // details of the account being managed
+let orgUnits = null;    // list from Google, or [] when the scope isn't allowed
+const enc = encodeURIComponent;
+const fmtDate = (d) => (d && !String(d).startsWith('1970') ? new Date(d).toLocaleString() : 'Never');
+
+function renderManageList() {
+  const q = $('mSearch').value.toLowerCase().trim();
+  const list = allUsers.filter((u) => !q || u.email.toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q));
+  $('mList').innerHTML = list.length ? list.slice(0, 500).map((u) => `<tr data-email="${esc(u.email)}" class="${mUser && mUser.email === u.email ? 'sel' : ''}">
+      <td>${esc(u.name)}${u.isAdmin ? '<span class="pill admin">Admin</span>' : ''}<div class="sub">${esc(u.email)}</div></td>
+      <td class="right">${u.suspended ? '<span class="pill sus">Suspended</span>' : '<span class="pill ok">Active</span>'}</td></tr>`).join('')
+    + (list.length > 500 ? `<tr><td colspan="2" class="muted center">${list.length - 500} more, type to narrow down</td></tr>` : '')
+    : '<tr><td class="muted center">No users match.</td></tr>';
+}
+$('mSearch').oninput = renderManageList;
+$('mRefreshList').onclick = () => loadUsers();
+$('mList').onclick = (ev) => { const tr = ev.target.closest('tr[data-email]'); if (tr) openManage(tr.dataset.email); };
+
+async function loadOrgUnits() {
+  if (orgUnits) return;
+  try { const r = await api('GET', '/api/orgunits'); orgUnits = r.units || []; } catch (e) { orgUnits = []; }
+}
+
+async function openManage(email) {
+  document.querySelector('.tab[data-tab=manage]').click();
+  $('mEmpty').hidden = true; $('mAccount').hidden = false;
+  $('mName').textContent = 'Loading…'; $('mEmail').textContent = email; $('mPills').innerHTML = ''; $('mFacts').innerHTML = '';
+  $('mCodes').hidden = true; $('mPwDone').hidden = true;
+  try {
+    const [d] = await Promise.all([api('GET', '/api/users/' + enc(email) + '/details'), loadOrgUnits()]);
+    mUser = d;
+    renderManage();
+  } catch (e) {
+    $('mName').textContent = 'Could not load this account';
+    toast('Could not load ' + email + ': ' + e.message, 'err');
+  }
+  renderManageList();
+}
+const reloadManage = () => mUser && openManage(mUser.email);
+$('mReload').onclick = reloadManage;
+
+function renderManage() {
+  const u = mUser;
+  $('mAvatar').textContent = ((u.firstName || '?')[0] + (u.lastName || '')[0]).toUpperCase();
+  $('mName').textContent = u.name || u.email;
+  $('mEmail').textContent = u.email;
+  $('mPills').innerHTML = statusPill(u) + (u.isAdmin ? '<span class="pill admin">Super admin</span>' : u.isDelegatedAdmin ? '<span class="pill admin">Delegated admin</span>' : '')
+    + (u.isEnrolledIn2Sv ? '<span class="pill info">2-step on</span>' : '') + (u.changePasswordAtNextLogin ? '<span class="pill info">Must change password</span>' : '');
+  const facts = [['Created', fmtDate(u.created)], ['Last sign-in', fmtDate(u.lastLogin)], ['Org unit', u.orgUnitPath],
+    ['Accepted terms', u.agreedToTerms ? 'Yes' : 'Not yet'], ['Mailbox ready', u.isMailboxSetup ? 'Yes' : 'Not yet'], ['User ID', u.id]];
+  $('mFacts').innerHTML = facts.map(([k, v]) => `<div><label>${esc(k)}</label>${esc(v)}</div>`).join('');
+  $('mSelfNote').hidden = !u.isSelf;
+
+  // Profile
+  const f = $('mProfile');
+  f.firstName.value = u.firstName; f.lastName.value = u.lastName; f.title.value = u.title; f.department.value = u.department;
+  f.phone.value = u.phone; f.recoveryEmail.value = u.recoveryEmail; f.recoveryPhone.value = u.recoveryPhone; f.gal.checked = u.includeInGlobalAddressList;
+  const useList = orgUnits && orgUnits.length;
+  $('mOuSel').hidden = !useList; $('mOuTxt').hidden = !!useList;
+  if (useList) {
+    const units = orgUnits.includes(u.orgUnitPath) ? orgUnits : [...orgUnits, u.orgUnitPath];
+    $('mOuSel').innerHTML = units.map((o) => `<option ${o === u.orgUnitPath ? 'selected' : ''}>${esc(o)}</option>`).join('');
+  } else $('mOuTxt').value = u.orgUnitPath;
+
+  // Status and role
+  $('mStatusTxt').textContent = u.suspended ? 'Suspended' + (u.suspensionReason ? ' (' + u.suspensionReason + ')' : '') + '. The user cannot sign in.' : 'Active. The user can sign in.';
+  $('mSuspend').textContent = u.suspended ? 'Unsuspend' : 'Suspend';
+  $('mSuspend').className = 'btn self-lock ' + (u.suspended ? 'primary' : 'danger');
+  $('mAdminTxt').textContent = u.isAdmin ? 'Has full control of the Workspace.' : 'Regular user.';
+  $('mAdmin').textContent = u.isAdmin ? 'Remove admin' : 'Make super admin';
+  $('mForceTxt').textContent = u.changePasswordAtNextLogin ? 'On: they must pick a new password next time.' : 'Off.';
+  $('mForce').textContent = u.changePasswordAtNextLogin ? 'Turn off' : 'Turn on';
+
+  // Email and aliases
+  const r = $('mRename');
+  r.username.value = localOf(u.email);
+  if ([...r.domain.options].some((o) => o.value === domainOf(u.email))) r.domain.value = domainOf(u.email);
+  $('mAliases').innerHTML = u.aliases.length || u.nonEditableAliases.length
+    ? u.aliases.map((a) => `<li>${esc(a)}<button class="btn danger sm" data-unalias="${esc(a)}">Remove</button></li>`).join('')
+      + u.nonEditableAliases.map((a) => `<li>${esc(a)}<span class="muted small">automatic</span></li>`).join('')
+    : '<li class="muted">No aliases.</li>';
+  if ([...$('mAlias').domain.options].some((o) => o.value === domainOf(u.email))) $('mAlias').domain.value = domainOf(u.email);
+
+  $('m2svTxt').textContent = u.isEnrolledIn2Sv ? 'On' + (u.isEnforcedIn2Sv ? ' (required by policy)' : '') + '. Turning it off lets them sign in with just the password.' : 'Off for this user.';
+  applyLocks();
+}
+// Lock actions that must not be used on the admin the app signs in as.
+function applyLocks() {
+  if (!mUser) return;
+  document.querySelectorAll('#mAccount .self-lock').forEach((b) => { b.disabled = mUser.isSelf; b.title = mUser.isSelf ? 'Locked for the admin account the app signs in as' : ''; });
+  $('m2sv').disabled = mUser.isSelf || !mUser.isEnrolledIn2Sv;
+}
+
+// Run an action on the managed account, then reload it.
+async function mAction(btn, label, fn, after) {
+  if (btn) btn.disabled = true;
+  try { const r = await fn(); toast(label, 'ok'); if (after) after(r); else { await reloadManage(); loadUsers(); } }
+  catch (e) { toast('That didn\'t work: ' + e.message, 'err'); if (/insufficient|not authorized|unauthorized_client|scope/i.test(e.message)) toast('This may need an extra scope. See the Setup guide.', 'err'); }
+  finally { if (btn) btn.disabled = false; applyLocks(); }
+}
+const mUrl = (p) => '/api/users/' + enc(mUser.email) + (p || '');
+
+$('mProfile').onsubmit = (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const ou = orgUnits && orgUnits.length ? $('mOuSel').value : $('mOuTxt').value;
+  // Send only what changed, so untouched fields are left alone in Google.
+  const now = { firstName: f.firstName.value.trim(), lastName: f.lastName.value.trim(), title: f.title.value.trim(), department: f.department.value.trim(), phone: f.phone.value.trim(),
+    recoveryEmail: f.recoveryEmail.value.trim(), recoveryPhone: f.recoveryPhone.value.trim(), includeInGlobalAddressList: f.gal.checked, orgUnitPath: (ou || '/').trim() };
+  const was = { ...mUser };
+  const body = {};
+  for (const k of Object.keys(now)) if (now[k] !== was[k]) body[k] = now[k];
+  if ('firstName' in body || 'lastName' in body) { body.firstName = now.firstName; body.lastName = now.lastName; }
+  if ('title' in body || 'department' in body) { body.title = now.title; body.department = now.department; }
+  if (!Object.keys(body).length) return toast('Nothing changed.', 'ok');
+  mAction(f.querySelector('[type=submit]'), 'Saved profile', () => api('PATCH', mUrl(), body));
+};
+
+$('mPw').querySelectorAll('[name=pwMode]').forEach((r) => { r.onchange = () => { $('mOwnPwWrap').hidden = $('mPw').pwMode.value !== 'own'; }; });
+$('mPw').onsubmit = (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const password = f.pwMode.value === 'own' ? f.password.value : genPassword();
+  if (password.length < 8) return toast('Password must be at least 8 characters.', 'err');
+  const email = mUser.email;
+  mAction(f.querySelector('[type=submit]'), 'Password changed', () => api('POST', mUrl('/password'), { password, changePasswordAtNextLogin: f.changePw.checked }), () => {
+    $('mPwDone').hidden = false;
+    $('mPwDone').innerHTML = `New password for <strong>${esc(email)}</strong>: <code>${esc(password)}</code> <button type="button" class="btn ghost sm" id="mPwCopy">📋 Copy email:password</button>`;
+    $('mPwCopy').onclick = () => navigator.clipboard.writeText(email + ':' + password).then(() => toast('Copied', 'ok'));
+    f.password.value = '';
+    reloadManage().then(() => { $('mPwDone').hidden = false; });
+  });
+};
+
+$('mSuspend').onclick = async () => {
+  const s = !mUser.suspended;
+  if (s && !(await confirmTyped('Suspend this user?', `<p><strong>${esc(mUser.email)}</strong> will be signed out and won't be able to sign in until you unsuspend them. Their data is kept.</p>`, 'SUSPEND'))) return;
+  mAction($('mSuspend'), s ? 'Suspended ' + mUser.email : 'Unsuspended ' + mUser.email, () => api('PATCH', mUrl(), { suspended: s }));
+};
+$('mAdmin').onclick = async () => {
+  const make = !mUser.isAdmin;
+  if (make && !(await confirmTyped('Make this user a super admin?', `<p><strong>${esc(mUser.email)}</strong> will get full control of your Workspace: all users, settings and billing.</p>`, 'ADMIN'))) return;
+  mAction($('mAdmin'), make ? 'Made super admin' : 'Removed admin role', () => api('POST', mUrl('/admin'), { admin: make }));
+};
+$('mForce').onclick = () => mAction($('mForce'), 'Updated', () => api('PATCH', mUrl(), { changePasswordAtNextLogin: !mUser.changePasswordAtNextLogin }));
+
+$('mRename').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const newEmail = f.username.value.trim().toLowerCase() + '@' + f.domain.value;
+  if (newEmail.toLowerCase() === mUser.email.toLowerCase()) return toast('That is already the main email.', 'err');
+  const old = mUser.email;
+  if (!(await confirmTyped('Change the main email?', `<p><strong>${esc(old)}</strong> becomes <strong>${esc(newEmail)}</strong>. The user signs in with the new address from now on.${f.keepAlias.checked ? ' Mail to the old address still arrives.' : ' The old address stops working.'}</p>`, 'CHANGE'))) return;
+  mAction(f.querySelector('[type=submit]'), 'Email changed to ' + newEmail, () => api('POST', '/api/users/' + enc(old) + '/rename', { newEmail, keepOldAlias: f.keepAlias.checked }),
+    () => { loadUsers(); setTimeout(() => openManage(newEmail), 1500); });
+};
+$('mAlias').onsubmit = (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const alias = f.username.value.trim().toLowerCase() + '@' + f.domain.value;
+  mAction(f.querySelector('[type=submit]'), 'Added alias ' + alias, () => api('POST', mUrl('/aliases'), { alias }), () => { f.username.value = ''; reloadManage(); });
+};
+$('mAliases').onclick = (ev) => {
+  const a = ev.target.dataset.unalias;
+  if (a) mAction(ev.target, 'Removed alias ' + a, () => api('DELETE', mUrl('/aliases/' + enc(a))));
+};
+
+$('mSignout').onclick = () => mAction($('mSignout'), 'Signed out of all devices', () => api('POST', mUrl('/signout')), () => {});
+function showCodes(r) {
+  $('mCodes').hidden = false;
+  $('mCodes').innerHTML = r.codes.length ? r.codes.map((c) => `<span>${esc(c)}</span>`).join('') : '<span style="grid-column:1/-1">No codes yet. Click Make new codes.</span>';
+}
+$('mCodesShow').onclick = () => mAction($('mCodesShow'), 'Loaded backup codes', () => api('GET', mUrl('/backup-codes')), showCodes);
+$('mCodesNew').onclick = () => mAction($('mCodesNew'), 'Made new backup codes', () => api('POST', mUrl('/backup-codes')), showCodes);
+$('m2sv').onclick = async () => {
+  if (!(await confirmTyped('Turn off 2-step verification?', `<p><strong>${esc(mUser.email)}</strong> will be able to sign in with just the password. If 2-step is required by policy, they'll have to set it up again at next sign-in.</p>`, 'TURN OFF'))) return;
+  mAction($('m2sv'), 'Turned off 2-step verification', () => api('POST', mUrl('/2sv-off')));
+};
+$('mDelete').onclick = async () => {
+  const email = mUser.email;
+  if (!(await confirmTyped('Delete this user?', `<p>This permanently deletes <strong>${esc(email)}</strong> with their mail and Drive files. An admin can restore a deleted user from the Admin console for about 20 days.</p>`, email))) return;
+  mAction($('mDelete'), 'Deleted ' + email, () => api('DELETE', '/api/users/' + enc(email)), () => {
+    mUser = null; $('mAccount').hidden = true; $('mEmpty').hidden = false;
+    allUsers = allUsers.filter((u) => u.email !== email); renderManageList(); loadUsers();
+  });
+};
+
+// ---------- setup guide ----------
+document.querySelectorAll('[data-copy]').forEach((b) => {
+  b.onclick = () => navigator.clipboard.writeText($(b.dataset.copy).textContent.trim()).then(() => toast('Copied', 'ok'));
+});
+$('gCheck').onclick = async () => {
+  $('gCheck').disabled = true; $('gCheckNote').textContent = 'Checking with Google…'; $('gResult').innerHTML = '';
+  try {
+    const r = await api('GET', '/api/setup-check');
+    const row = (ok, label, detail, optional) => `<tr><td>${ok ? '<span class="pill ok">OK</span>' : optional ? '<span class="pill wait">Not allowed</span>' : '<span class="pill err">Problem</span>'}</td><td>${label}</td><td class="muted">${detail}</td></tr>`;
+    const allOk = r.api.ok && r.scopes.every((s) => s.ok);
+    $('gResult').innerHTML = `<div class="tablewrap checkres"><table><thead><tr><th></th><th>Check</th><th>Details</th></tr></thead><tbody>
+      ${row(true, 'Key file found', `Service account <code>${esc(r.serviceAccount)}</code>, project <code>${esc(r.projectId)}</code>, client ID <code>${esc(r.clientId)}</code>`)}
+      ${row(r.api.ok, 'Admin SDK API works as ' + esc(r.adminEmail), r.api.ok ? 'Users can be listed.' : esc(r.api.error))}
+      ${r.scopes.map((s) => row(s.ok, `<code>${esc(s.scope.replace('https://www.googleapis.com/auth/', ''))}</code>${s.required ? '' : ' <span class="muted small">(optional)</span>'}`, s.ok ? esc(s.use) : esc(s.use) + '. Not allowed in domain-wide delegation yet (step 5).', !s.required)).join('')}
+    </tbody></table></div>`;
+    $('gCheckNote').textContent = allOk ? 'Everything is set up.' : r.api.ok ? 'The app works. Optional features are off until you add their scopes.' : 'Something needs fixing. See the details and Common errors below.';
+  } catch (e) { $('gCheckNote').textContent = 'Check failed: ' + e.message; }
+  $('gCheck').disabled = false;
+};
+
 // ---------- start ----------
-const PAGE_VERSION = 5;
+const PAGE_VERSION = 6;
 api('GET', '/api/config').then((c) => {
   if (c.version !== PAGE_VERSION) {
     // The page and the server running in Terminal are from different versions: block use.
@@ -600,6 +812,7 @@ api('GET', '/api/config').then((c) => {
     return;
   }
   adminEmail = c.adminEmail;
+  if (c.clientId) $('gClientId').textContent = c.clientId;
   $('who').textContent = 'Signed in as ' + c.adminEmail;
 }).catch(() => {});
 loadDomains().catch((e) => toast('Could not load domains: ' + e.message, 'err'));

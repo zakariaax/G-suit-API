@@ -96,3 +96,43 @@ dialog ul { max-height:180px; overflow:auto; padding-left:18px; font-size:13px; 
 .menu button:hover { background:#f1f5f9; }
 .menu hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
 .menu .dangertxt { color:var(--danger); }
+
+/* Manage account */
+#mList tr { cursor:pointer; } #mList tr.sel { background:var(--accent-soft); }
+#mList td { font-size:13px; } #mList .sub { color:var(--muted); font-size:12px; }
+.acct-head { display:flex; align-items:center; gap:14px; margin-bottom:12px; }
+.acct-head .grow { flex:1; min-width:0; }
+.avatar { width:48px; height:48px; border-radius:50%; background:linear-gradient(135deg,#2563eb,#7c3aed); color:#fff; display:grid; place-items:center; font-weight:700; font-size:18px; flex:none; }
+.facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin-bottom:12px; }
+.facts div { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
+.facts label { margin:0; font-size:11px; }
+.card.section { margin-bottom:12px; }
+.card.section h3 { font-size:15px; }
+.rowline { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+.rowline:first-of-type { border-top:0; }
+.sep { border:0; border-top:1px solid var(--line); margin:14px 0 10px; }
+.aliases { list-style:none; padding:0; margin:8px 0 10px; display:grid; gap:6px; }
+.aliases li { display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
+.codes { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:0 0 10px; font-family:ui-monospace,Menlo,monospace; }
+.codes span { background:#f8fafc; border:1px solid var(--line); border-radius:6px; padding:5px; text-align:center; }
+.codes span.used { text-decoration:line-through; color:var(--muted); }
+.dangerzone { border-color:#f3c4c4; }
+.okbox { background:#ecfdf5 !important; border-color:#a7f3d0 !important; color:#065f46 !important; margin:10px 0 0 !important; }
+.pill.info { background:#f1f5f9; color:#334155; margin-left:6px; }
+
+/* Setup guide */
+.guide { max-width:860px; margin:0 auto; display:grid; gap:14px; }
+.steps { list-style:none; counter-reset:step; padding:0; margin:0; display:grid; gap:14px; }
+.steps > li { counter-increment:step; position:relative; padding-left:64px; }
+.steps > li::before { content:counter(step); position:absolute; left:20px; top:18px; width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:700; }
+.steps h3 { font-size:15px; margin-top:4px; }
+.steps p { margin:0 0 8px; }
+.guide a { color:var(--accent); }
+.guide pre { background:#0f172a; color:#e2e8f0; padding:12px 14px; border-radius:8px; overflow:auto; font-size:12px; margin:0 0 10px; }
+.copyline { display:flex; gap:8px; align-items:flex-start; margin-bottom:10px; }
+.copyline code { flex:1; word-break:break-all; padding:8px; }
+table.scopes { margin:6px 0 10px; border:1px solid var(--line); border-radius:8px; }
+table.scopes td { font-size:13px; vertical-align:top; }
+.warnbox { background:#fffbeb; border:1px solid #fde68a; color:#92400e; padding:8px 12px; border-radius:8px; font-size:13px; }
+.checkres { margin-top:12px; }
+.checkres td { font-size:13px; }
