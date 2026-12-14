@@ -4,6 +4,6 @@ config.json
 *.json.key
 history.json
 history.json.tmp
-.env
-*.pem
-.DS_Store
+accounts.json
+accounts.json.tmp
+keys/

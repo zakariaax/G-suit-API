@@ -9,10 +9,12 @@ A small web page that runs on your Mac to manage users in your Google Workspace:
 - **Change domain**: move users' main email to another domain, with a preview, a checkbox per user,
   a random wait between each change, and a typed confirmation. The admin account is always skipped.
 - **History**: every user created from the app, with passwords (saved in `history.json`).
-- **Manage account**: pick one user and manage everything about it: name, job title, phone,
-  recovery email and phone, organizational unit, reset password, suspend or unsuspend, make or remove
-  super admin, force a password change, change the main email, add or remove aliases, sign out
-  everywhere, backup codes, turn off 2-step verification, delete.
+- **Admin accounts**: add several Google Workspaces (one admin account each, e.g. `admin@company-a.com`
+  and `admin@company-b.com`), each with the shared key or its own uploaded JSON key, test them, and switch
+  between them with the **Workspace** menu at the top right. Every tab works on the chosen one.
+- **Manage user** (the **Manage** button on the Users tab): name, job title, phone, recovery email and
+  phone, org unit, reset password, suspend or unsuspend, make or remove super admin, force a password
+  change, change the main email, aliases, sign out everywhere, backup codes, turn off 2-step verification, delete.
 - **Setup guide**: step-by-step setup inside the app, with a **Check my setup** button that tests
   the key, the Admin SDK API and each scope.
 
@@ -69,7 +71,19 @@ npm start
 Then open http://localhost:3000. To stop the app, close the Terminal window
 (or press Ctrl+C in it).
 
+## Where things are saved
+
+| File | What |
+|---|---|
+| `accounts.json` | Your admin accounts (made by the Admin accounts tab). On first start it is filled from `config.json`. |
+| `keys/` | JSON keys uploaded in the Admin accounts tab. Keep private. |
+| `service-account.json` | The shared key, usable by every admin account. Keep private. |
+| `history.json` | Every user created, with passwords. Keep private. |
+
 ## Settings (config.json)
+
+Only `port` is still read every time. The other values are used once, to make the first admin account.
+
 
 | Setting | Meaning |
 |---|---|

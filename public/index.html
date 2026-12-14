@@ -14,6 +14,10 @@
       <h1>Workspace User Manager</h1>
       <p id="who" class="muted">Connecting…</p>
     </div>
+    <div class="acctswitch" id="acctSwitchWrap" hidden>
+      <label for="acctSwitch">Workspace</label>
+      <select id="acctSwitch"></select>
+    </div>
   </div>
   <nav class="tabs" role="tablist">
     <button class="tab active" data-tab="users">Users</button>
@@ -21,7 +25,7 @@
     <button class="tab" data-tab="bulk">Bulk create</button>
     <button class="tab" data-tab="rename">Change domain</button>
     <button class="tab" data-tab="history">History</button>
-    <button class="tab" data-tab="manage">Manage account</button>
+    <button class="tab" data-tab="accounts">Admin accounts</button>
     <button class="tab" data-tab="guide">Setup guide</button>
   </nav>
 </header>
@@ -265,17 +269,58 @@
       </div>
     </div>
   </section>
-  <!-- MANAGE ACCOUNT -->
+  <!-- ADMIN ACCOUNTS -->
+  <section id="tab-accounts" class="panel" hidden>
+    <div class="cols accts">
+      <div>
+        <div class="card">
+          <div class="runhead"><h2>Admin accounts</h2><span class="muted small" id="aCount"></span></div>
+          <p class="muted small">Each admin account is one Google Workspace. Pick the one to work on with the <strong>Workspace</strong> menu at the top right; every tab then uses it.</p>
+          <div id="aList"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2 id="aFormTitle">Add an admin account</h2>
+        <form id="aForm" autocomplete="off">
+          <div class="grid2">
+            <label class="full">Admin email (a super admin of that Workspace)<input name="adminEmail" type="email" placeholder="admin@yourdomain.com" required></label>
+            <label>Name to show<input name="label" placeholder="e.g. Guidevale"></label>
+            <label>Main domain<input name="domain" placeholder="taken from the email if empty"></label>
+            <label class="full">Other domains (optional, comma-separated)<input name="extraDomains" placeholder="other.com, another.com"></label>
+          </div>
+          <fieldset>
+            <legend>Service account key</legend>
+            <div class="seg" id="aKeyModes">
+              <label id="aKeepWrap" hidden><input type="radio" name="keyMode" value="keep"> Keep its current key</label>
+              <label><input type="radio" name="keyMode" value="shared" checked> Use the shared key <code>service-account.json</code></label>
+              <label><input type="radio" name="keyMode" value="upload"> Upload a JSON key</label>
+            </div>
+            <p class="hint" id="aSharedInfo"></p>
+            <label id="aFileWrap" hidden>JSON key file<input type="file" id="aFile" accept=".json,application/json"></label>
+            <p class="hint" id="aFileInfo"></p>
+          </fieldset>
+          <div class="note" id="aDwd" style="margin:6px 0 10px"></div>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="aSave">Save and test</button>
+            <button class="btn ghost" type="button" id="aCancel" hidden>Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- MANAGE ONE USER (opened from the Users tab) -->
   <section id="tab-manage" class="panel" hidden>
+    <button class="btn link" id="mBack" style="margin:-8px 0 8px;padding-left:0">← Back to users</button>
     <div class="cols">
       <div class="card">
-        <div class="runhead"><h2>Pick an account</h2><button class="btn ghost sm" id="mRefreshList">↻ Refresh</button></div>
+        <div class="runhead"><h2>Pick a user</h2><button class="btn ghost sm" id="mRefreshList">↻ Refresh</button></div>
         <input id="mSearch" type="search" placeholder="Search by name or email" style="margin:0 0 8px">
         <div class="tablewrap short">
           <table><tbody id="mList"><tr><td class="muted center">Loading…</td></tr></tbody></table>
         </div>
       </div>
-      <div id="mEmpty" class="card"><p class="muted center" style="margin:30px 0">Pick an account on the left to see and change everything about it.<br>You can also click <strong>Manage</strong> next to a user on the Users tab.</p></div>
+      <div id="mEmpty" class="card"><p class="muted center" style="margin:30px 0">Pick a user on the left to see and change everything about it.</p></div>
       <div id="mAccount" hidden>
         <div class="card acct-head">
           <div class="avatar" id="mAvatar"></div>
@@ -358,9 +403,9 @@
         </div>
 
         <div class="card section dangerzone">
-          <h3>Delete account</h3>
+          <h3>Delete user</h3>
           <p class="muted small">Deletes the user with their mail and Drive files. An admin can restore it from the Admin console for about 20 days.</p>
-          <button class="btn danger self-lock" id="mDelete">Delete this account…</button>
+          <button class="btn danger self-lock" id="mDelete">Delete this user…</button>
         </div>
       </div>
     </div>
@@ -371,8 +416,8 @@
     <div class="guide">
       <div class="card">
         <h2>Setup guide</h2>
-        <p class="muted">Follow these steps once to connect this app to a Google Workspace. You need to be a <strong>super admin</strong> of the Workspace, and it takes about 10 minutes. Values like <code>your-project-id</code> or <code>admin@yourdomain.com</code> are placeholders: use your own.</p>
-        <div class="actions"><button class="btn primary" id="gCheck">✔ Check my setup</button><span class="muted small" id="gCheckNote" style="align-self:center"></span></div>
+        <p class="muted">Follow these steps to connect this app to a Google Workspace. You need to be a <strong>super admin</strong> of the Workspace, and it takes about 10 minutes. Values like <code>your-project-id</code> or <code>admin@yourdomain.com</code> are placeholders: use your own.</p>
+        <div class="actions"><button class="btn primary" id="gCheck">✔ Check the current admin account</button><span class="muted small" id="gCheckNote" style="align-self:center"></span></div>
         <div id="gResult"></div>
       </div>
 
@@ -420,20 +465,12 @@
           <p class="muted small">The app never suspends, deletes or demotes this account, so you can't lock yourself out.</p>
         </li>
         <li class="card">
-          <h3>Put the files in the app folder</h3>
-          <p>1. Move the downloaded JSON key into the <code>workspace-user-manager</code> folder and rename it to <code>service-account.json</code>.</p>
-          <p>2. Make <code>config.json</code> in the same folder (copy <code>config.example.json</code>; <code>start.command</code> does this for you the first time) and fill it in:</p>
-<pre>{
-  "keyFile": "./service-account.json",
-  "adminEmail": "admin@yourdomain.com",
-  "domain": "yourdomain.com",
-  "port": 3000
-}</pre>
-          <p class="muted small">Optional: <code>"extraDomains": ["other.com"]</code> lists extra domains if the domain scope isn't allowed.</p>
+          <h3>Put the key in the app folder</h3>
+          <p>Move the downloaded JSON key into the <code>workspace-user-manager</code> folder and rename it to <code>service-account.json</code>. This is the <strong>shared key</strong>: every admin account can use it.</p>
+          <p class="muted small">You can also skip this and upload the key in the <strong>Admin accounts</strong> tab instead (step 9). Uploaded keys are saved in the <code>keys</code> folder.</p>
           <p>The folder should look like this:</p>
 <pre>workspace-user-manager/
 ├── service-account.json   ← your key (keep private)
-├── config.json            ← your settings
 ├── start.command
 ├── server.js
 └── public/</pre>
@@ -446,7 +483,13 @@
 <pre>cd path/to/workspace-user-manager
 npm install
 npm start</pre>
-          <p>Keep the Terminal window open while you use the app. Close it to stop the app. Then come back here and click <strong>Check my setup</strong>.</p>
+          <p>Keep the Terminal window open while you use the app. Close it to stop the app.</p>
+        </li>
+        <li class="card">
+          <h3>Add your admin account in the app</h3>
+          <p>Open the <strong>Admin accounts</strong> tab and fill in the admin email from step 6 (for example <code>admin@yourdomain.com</code>) and the main domain. Pick the shared key, or upload the JSON key. Click <strong>Save and test</strong>: every line should say OK.</p>
+          <p><strong>Another Workspace?</strong> Add it the same way, for example <code>admin@otherdomain.com</code>. One key can serve many Workspaces, but a super admin of <em>each</em> Workspace must do step 5 in <em>that</em> Workspace's Admin console with the key's client ID. Or make a separate Cloud project and key for it (steps 1 to 4) and upload that key.</p>
+          <p>Then switch between them with the <strong>Workspace</strong> menu at the top right.</p>
         </li>
       </ol>
 
@@ -455,9 +498,9 @@ npm start</pre>
         <table class="scopes"><thead><tr><th>Error</th><th>What to do</th></tr></thead><tbody>
           <tr><td><code>unauthorized_client</code></td><td>Domain-wide delegation is missing, or the client ID or a scope doesn't match exactly (step 5). Wait a few minutes after a change.</td></tr>
           <tr><td><code>Admin SDK API has not been used in project…</code></td><td>Enable the Admin SDK API (step 2) in the same project as the key, then wait a minute.</td></tr>
-          <tr><td><code>Not Authorized to access this resource/api</code></td><td><code>adminEmail</code> in config.json is not a super admin (step 6).</td></tr>
-          <tr><td><code>invalid_grant</code></td><td>The key was deleted, <code>adminEmail</code> is wrong, or your Mac's clock is off. Check them, or make a new key.</td></tr>
-          <tr><td><code>Service account key not found</code></td><td>The key isn't named <code>service-account.json</code> or isn't in the app folder (step 7).</td></tr>
+          <tr><td><code>Not Authorized to access this resource/api</code></td><td>The admin email of that account is not a super admin (step 6).</td></tr>
+          <tr><td><code>invalid_grant</code></td><td>The key was deleted, the admin email is wrong, or your Mac's clock is off. Check them, or make a new key.</td></tr>
+          <tr><td><code>No service-account.json in the app folder</code></td><td>The key isn't named <code>service-account.json</code> or isn't in the app folder (step 7), or upload it for that account in Admin accounts.</td></tr>
           <tr><td><code>Entity already exists</code></td><td>That email address is already taken by a user, group or alias.</td></tr>
         </tbody></table>
       </div>

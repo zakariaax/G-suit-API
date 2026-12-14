@@ -15,7 +15,7 @@ function toast(text, kind) {
 }
 
 async function api(method, url, body) {
-  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'X-Account': localStorage.getItem('account') || '' }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'Request failed (' + r.status + ')');
   return data;
@@ -77,15 +77,16 @@ let domains = [];
 const selected = new Set();
 
 // ---------- tabs ----------
-document.querySelectorAll('.tab').forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
-    document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'tab-' + b.dataset.tab));
-    if (b.dataset.tab === 'rename') fillFromDomains();
-    if (b.dataset.tab === 'history') loadHistory();
-    if (b.dataset.tab === 'manage') renderManageList();
-  };
-});
+function showPanel(name) {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'tab-' + name));
+  if (name === 'rename') fillFromDomains();
+  if (name === 'history') loadHistory();
+  if (name === 'manage') renderManageList();
+  if (name === 'accounts') loadAccounts();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => showPanel(b.dataset.tab); });
 document.querySelectorAll('[data-gen]').forEach((b) => {
   b.onclick = () => { b.closest('form').querySelector('[name=' + b.dataset.gen + ']').value = genPassword(); };
 });
@@ -108,9 +109,9 @@ async function loadDomains() {
     domains = r.domains || [];
     if (r.source !== 'google') {
       $('domainNote').hidden = false;
-      $('domainNote').innerHTML = 'Showing only the domains from config.json and from your existing users, because Google refused the domain list' +
+      $('domainNote').innerHTML = 'Showing only this account\'s domains and those of your existing users, because Google refused the domain list' +
         (r.error ? ' (<em>' + esc(r.error) + '</em>)' : '') + '. To list all your domains, add the scope ' +
-        '<code>https://www.googleapis.com/auth/admin.directory.domain.readonly</code> to this app\'s client ID in Admin console › Security › API controls › Domain-wide delegation, then restart the app.';
+        '<code>https://www.googleapis.com/auth/admin.directory.domain.readonly</code> to this app\'s client ID in this Workspace\'s Admin console › Security › API controls › Domain-wide delegation (see the Setup guide, step 5).';
     } else $('domainNote').hidden = true;
   } catch (e) {
     domains = [];
@@ -244,7 +245,7 @@ $('selMenu').onclick = (ev) => {
   } else if (act === 'delete') {
     deleteSelected();
   } else if (act === 'domain') {
-    document.querySelector('.tab[data-tab=rename]').click();
+    showPanel('rename');
     $('rnFrom').value = '__selected__';
     rnPlan = []; $('rnRows').innerHTML = '';
     $('rnStatus').textContent = `${selected.size} selected users. Pick the new domain, then click Preview changes.`;
@@ -617,7 +618,7 @@ async function loadOrgUnits() {
 }
 
 async function openManage(email) {
-  document.querySelector('.tab[data-tab=manage]').click();
+  showPanel('manage');
   $('mEmpty').hidden = true; $('mAccount').hidden = false;
   $('mName').textContent = 'Loading…'; $('mEmail').textContent = email; $('mPills').innerHTML = ''; $('mFacts').innerHTML = '';
   $('mCodes').hidden = true; $('mPwDone').hidden = true;
@@ -632,6 +633,7 @@ async function openManage(email) {
   renderManageList();
 }
 const reloadManage = () => mUser && openManage(mUser.email);
+$('mBack').onclick = () => showPanel('users');
 $('mReload').onclick = reloadManage;
 
 function renderManage() {
@@ -800,8 +802,158 @@ $('gCheck').onclick = async () => {
   $('gCheck').disabled = false;
 };
 
+// ---------- admin accounts ----------
+let accounts = [];
+let current = null;
+let sharedKey = null;
+let editingId = null;
+let uploadedKey = null;   // { text, info } of the file picked in the form
+const SCOPE_LINE = 'https://www.googleapis.com/auth/admin.directory.user,https://www.googleapis.com/auth/admin.directory.domain.readonly,https://www.googleapis.com/auth/admin.directory.orgunit.readonly,https://www.googleapis.com/auth/admin.directory.user.security';
+
+function fillSwitcher() {
+  $('acctSwitchWrap').hidden = !accounts.length;
+  $('acctSwitch').innerHTML = accounts.map((a) => `<option value="${esc(a.id)}" ${current && a.id === current.id ? 'selected' : ''}>${esc(a.label)} · ${esc(a.adminEmail)}</option>`).join('');
+}
+function switchTo(id) {
+  if (bulkRun && !$('bulkStop').hidden || rnRun && !$('rnStop').hidden) return toast('Wait for the running job to finish (or stop it) before switching.', 'err');
+  localStorage.setItem('account', id);
+  location.reload();
+}
+$('acctSwitch').onchange = () => switchTo($('acctSwitch').value);
+
+function keyText(k) {
+  if (!k.ok) return `<span class="pill err">Key problem</span> ${esc(k.error)}`;
+  return `${k.shared ? 'Shared key' : 'Own key'} · <code>${esc(k.serviceAccount)}</code> · client ID <code>${esc(k.clientId)}</code>`;
+}
+async function loadAccounts() {
+  try {
+    const r = await api('GET', '/api/accounts');
+    accounts = r.accounts; sharedKey = r.sharedKey;
+  } catch (e) { return toast('Could not load admin accounts: ' + e.message, 'err'); }
+  $('aCount').textContent = accounts.length + (accounts.length === 1 ? ' account' : ' accounts');
+  $('aList').innerHTML = accounts.length ? accounts.map((a) => `<div class="acct ${current && a.id === current.id ? 'cur' : ''}" data-id="${esc(a.id)}">
+      <div class="acct-top"><div><strong>${esc(a.label)}</strong>${current && a.id === current.id ? '<span class="pill ok" style="margin-left:6px">In use</span>' : ''}${a.isDefault ? '<span class="pill info">Default</span>' : ''}
+        <div class="muted small">${esc(a.adminEmail)} · ${esc([a.domain, ...a.extraDomains].join(', '))}</div></div></div>
+      <div class="muted small" style="margin:4px 0 8px">${keyText(a.key)}</div>
+      <div class="actions" style="margin:0">
+        ${current && a.id === current.id ? '' : `<button class="btn primary sm" data-use="${esc(a.id)}">Use this one</button>`}
+        <button class="btn ghost sm" data-test="${esc(a.id)}">Test</button>
+        <button class="btn ghost sm" data-edit="${esc(a.id)}">Edit</button>
+        ${a.isDefault ? '' : `<button class="btn ghost sm" data-default="${esc(a.id)}">Make default</button>`}
+        <button class="btn danger sm" data-remove="${esc(a.id)}">Remove</button>
+      </div>
+      <div class="acct-test" id="test-${esc(a.id)}"></div>
+    </div>`).join('') : '<p class="muted center" style="margin:24px 0">No admin account yet. Add your first one on the right.</p>';
+  updateKeyInfo();
+}
+
+function updateKeyInfo() {
+  const f = $('aForm');
+  const mode = f.keyMode.value;
+  $('aFileWrap').hidden = mode !== 'upload';
+  $('aSharedInfo').innerHTML = mode === 'shared' ? (sharedKey && sharedKey.ok ? `Found: <code>${esc(sharedKey.serviceAccount)}</code>` : 'No <code>service-account.json</code> in the app folder yet. Put it there (Setup guide, step 7) or upload a key.') : '';
+  let clientId = '';
+  if (mode === 'shared' && sharedKey && sharedKey.ok) clientId = sharedKey.clientId;
+  if (mode === 'upload' && uploadedKey) clientId = uploadedKey.info.client_id;
+  if (mode === 'keep') { const a = accounts.find((x) => x.id === editingId); if (a && a.key.ok) clientId = a.key.clientId; }
+  const admin = f.adminEmail.value.trim() || 'this admin';
+  $('aDwd').innerHTML = `<strong>Before it works:</strong> sign in to <a href="https://admin.google.com/ac/owl/domainwidedelegation" target="_blank" rel="noopener">admin.google.com</a> as <strong>${esc(admin)}</strong>, go to Security › API controls › Domain-wide delegation, click <strong>Add new</strong> and paste:<br>
+    Client ID: <code>${esc(clientId || 'the client_id from the JSON key')}</code> ${clientId ? '<button type="button" class="btn ghost sm" data-copytext="' + esc(clientId) + '">Copy</button>' : ''}<br>
+    Scopes: <button type="button" class="btn ghost sm" data-copytext="${SCOPE_LINE}">Copy scope line</button> <span class="small">(only the first one is required)</span>`;
+}
+$('aForm').addEventListener('change', (ev) => { if (ev.target.name === 'keyMode') updateKeyInfo(); });
+$('aForm').adminEmail.addEventListener('input', updateKeyInfo);
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-copytext]');
+  if (t) navigator.clipboard.writeText(t.dataset.copytext).then(() => toast('Copied', 'ok'));
+});
+$('aFile').onchange = async () => {
+  uploadedKey = null; $('aFileInfo').textContent = '';
+  const file = $('aFile').files[0];
+  if (!file) return updateKeyInfo();
+  const text = await file.text();
+  try {
+    const info = JSON.parse(text);
+    if (info.type !== 'service_account' || !info.private_key) throw new Error();
+    uploadedKey = { text, info };
+    $('aFileInfo').innerHTML = `Key for <code>${esc(info.client_email)}</code> (project <code>${esc(info.project_id)}</code>)`;
+  } catch (e) { $('aFileInfo').innerHTML = '<span style="color:var(--danger)">That is not a service account JSON key.</span>'; }
+  updateKeyInfo();
+};
+
+function resetAcctForm() {
+  editingId = null; uploadedKey = null;
+  const f = $('aForm'); f.reset(); $('aFileInfo').textContent = '';
+  $('aFormTitle').textContent = 'Add an admin account'; $('aKeepWrap').hidden = true; $('aCancel').hidden = true;
+  f.keyMode.value = 'shared'; updateKeyInfo();
+}
+$('aCancel').onclick = resetAcctForm;
+
+function showTest(id, r) {
+  const el = $('test-' + id);
+  if (!el) return;
+  const ok = (b) => b ? '<span class="pill ok">OK</span>' : '<span class="pill err">No</span>';
+  el.innerHTML = r.keyError ? `<p class="small" style="color:var(--danger)">${esc(r.keyError)}</p>` :
+    `<table class="mini"><tr><td>${ok(r.api.ok)}</td><td>Can list users${r.api.ok ? '' : ': <span class="muted">' + esc(r.api.error) + '</span>'}</td></tr>` +
+    r.scopes.map((s) => `<tr><td>${s.ok ? '<span class="pill ok">OK</span>' : s.required ? '<span class="pill err">No</span>' : '<span class="pill wait">Off</span>'}</td><td><code>${esc(s.scope.replace('https://www.googleapis.com/auth/', ''))}</code>${s.required ? '' : ' <span class="muted small">optional</span>'}</td></tr>`).join('') + '</table>';
+}
+async function testAcct(id, btn) {
+  if (btn) btn.disabled = true;
+  const el = $('test-' + id); if (el) el.innerHTML = '<p class="muted small">Testing with Google…</p>';
+  try { const r = await api('POST', '/api/accounts/' + id + '/test'); showTest(id, r); return r; }
+  catch (e) { if (el) el.innerHTML = `<p class="small" style="color:var(--danger)">${esc(e.message)}</p>`; }
+  finally { if (btn) btn.disabled = false; }
+}
+
+$('aForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const mode = f.keyMode.value;
+  if (mode === 'upload' && !uploadedKey) return toast('Pick the JSON key file first.', 'err');
+  if (mode === 'shared' && !(sharedKey && sharedKey.ok)) return toast('There is no service-account.json in the app folder. Upload a key instead.', 'err');
+  const body = { label: f.label.value, adminEmail: f.adminEmail.value, domain: f.domain.value, extraDomains: f.extraDomains.value };
+  if (mode === 'upload') body.keyJson = uploadedKey.text;
+  if (mode === 'shared') body.useSharedKey = true;
+  $('aSave').disabled = true;
+  try {
+    const a = editingId ? await api('PUT', '/api/accounts/' + editingId, body) : await api('POST', '/api/accounts', body);
+    toast((editingId ? 'Saved ' : 'Added ') + a.adminEmail, 'ok');
+    const first = !current;
+    resetAcctForm();
+    await loadAccounts();
+    if (first) return switchTo(a.id);
+    testAcct(a.id);
+    fillSwitcher();
+  } catch (e) { toast('Could not save: ' + e.message, 'err'); }
+  $('aSave').disabled = false;
+};
+
+$('aList').onclick = async (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.use) switchTo(d.use);
+  else if (d.test) testAcct(d.test, b);
+  else if (d.default) { try { await api('PUT', '/api/accounts/' + d.default, { ...accounts.find((a) => a.id === d.default), makeDefault: true }); loadAccounts(); } catch (e) { toast(e.message, 'err'); } }
+  else if (d.edit) {
+    const a = accounts.find((x) => x.id === d.edit); const f = $('aForm');
+    editingId = a.id; uploadedKey = null; $('aFile').value = ''; $('aFileInfo').textContent = '';
+    f.label.value = a.label; f.adminEmail.value = a.adminEmail; f.domain.value = a.domain; f.extraDomains.value = a.extraDomains.join(', ');
+    $('aKeepWrap').hidden = false; f.keyMode.value = 'keep';
+    $('aFormTitle').textContent = 'Edit ' + a.label; $('aCancel').hidden = false;
+    updateKeyInfo(); f.adminEmail.focus();
+  } else if (d.remove) {
+    const a = accounts.find((x) => x.id === d.remove);
+    const ok = await confirmTyped('Remove this admin account from the app?', `<p><strong>${esc(a.adminEmail)}</strong> is removed from this app${a.key.shared ? '' : ' and its uploaded key file is deleted from the <code>keys</code> folder'}. Nothing changes in Google: no user is deleted.</p>`, 'REMOVE');
+    if (!ok) return;
+    try {
+      await api('DELETE', '/api/accounts/' + a.id); toast('Removed ' + a.adminEmail, 'ok');
+      if (current && current.id === a.id) { localStorage.removeItem('account'); location.reload(); } else { loadAccounts().then(fillSwitcher); }
+    } catch (e) { toast('Could not remove: ' + e.message, 'err'); }
+  }
+};
+
 // ---------- start ----------
-const PAGE_VERSION = 6;
+const PAGE_VERSION = 7;
 api('GET', '/api/config').then((c) => {
   if (c.version !== PAGE_VERSION) {
     // The page and the server running in Terminal are from different versions: block use.
@@ -811,11 +963,20 @@ api('GET', '/api/config').then((c) => {
     $('domainNote').hidden = true;
     return;
   }
-  adminEmail = c.adminEmail;
-  if (c.clientId) $('gClientId').textContent = c.clientId;
-  $('who').textContent = 'Signed in as ' + c.adminEmail;
-}).catch(() => {});
-loadDomains().catch((e) => toast('Could not load domains: ' + e.message, 'err'));
-loadUsers();
+  accounts = c.accounts; current = c.account;
+  fillSwitcher();
+  if (!current) {
+    $('who').textContent = 'No admin account yet';
+    $('users').innerHTML = '<tr><td colspan="6" class="muted center">Add an admin account first.</td></tr>';
+    showPanel('accounts');
+    return;
+  }
+  localStorage.setItem('account', current.id);
+  adminEmail = current.adminEmail;
+  $('who').textContent = 'Signed in as ' + current.adminEmail;
+  if (current.key.ok && current.key.clientId) $('gClientId').textContent = current.key.clientId;
+  loadDomains().catch((e) => toast('Could not load domains: ' + e.message, 'err'));
+  loadUsers();
+}).catch((e) => toast('Could not reach the app: ' + e.message, 'err'));
 // When moving selected users, show the preview as soon as a domain is picked.
 $('rnTo').addEventListener('change', () => { if ($('rnFrom').value === '__selected__') $('rnPreview').click(); });
