@@ -1,0 +1,6 @@
+{
+  "keyFile": "./service-account.json",
+  "adminEmail": "admin@your-domain.com",
+  "domain": "your-domain.com",
+  "port": 3000
+}

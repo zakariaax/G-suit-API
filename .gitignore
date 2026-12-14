@@ -1,0 +1,9 @@
+node_modules/
+service-account.json
+config.json
+*.json.key
+history.json
+history.json.tmp
+.env
+*.pem
+.DS_Store

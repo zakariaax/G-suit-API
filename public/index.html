@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace User Manager</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">W</div>
+    <div>
+      <h1>Workspace User Manager</h1>
+      <p id="who" class="muted">Connecting…</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="users">Users</button>
+    <button class="tab" data-tab="create">Create one</button>
+    <button class="tab" data-tab="bulk">Bulk create</button>
+    <button class="tab" data-tab="rename">Change domain</button>
+    <button class="tab" data-tab="history">History</button>
+  </nav>
+</header>
+
+<div id="toasts"></div>
+<div id="domainNote" class="note" hidden></div>
+
+<main>
+  <!-- USERS -->
+  <section id="tab-users" class="panel">
+    <div class="stats">
+      <div class="stat"><span id="stTotal">–</span><label>Users</label></div>
+      <div class="stat"><span id="stActive">–</span><label>Active</label></div>
+      <div class="stat warn"><span id="stSusp">–</span><label>Suspended</label></div>
+      <div class="stat"><span id="stAdmin">–</span><label>Admins</label></div>
+    </div>
+    <div class="card">
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search by name or email">
+        <select id="fDomain"><option value="">All domains</option></select>
+        <select id="fStatus"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
+        <button class="btn ghost" id="refresh">↻ Refresh</button>
+      </div>
+      <div class="selbar" id="selbar" hidden>
+        <span id="selCount"></span>
+        <div class="menuwrap">
+          <button class="btn primary sm" id="selActions">Actions ▾</button>
+          <div class="menu" id="selMenu" hidden>
+            <button data-act="copy">📋 Copy emails</button>
+            <button data-act="domain">🔁 Change domain…</button>
+            <button data-act="unsuspend">✅ Unsuspend</button>
+            <hr>
+            <button data-act="delete" class="dangertxt">🗑 Delete…</button>
+          </div>
+        </div>
+        <button class="btn link sm" id="selClear">Clear selection</button>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th class="cb"><input type="checkbox" id="selAll"></th><th>Name</th><th>Email</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+          <tbody id="users"><tr><td colspan="6" class="muted center">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- CREATE ONE -->
+  <section id="tab-create" class="panel" hidden>
+    <div class="card narrow">
+      <h2>Create a user</h2>
+      <form id="createForm" class="grid2" autocomplete="off">
+        <div class="full genrow">
+          <span class="muted small">Auto-fill names:</span>
+          <div class="seg">
+            <label><input type="radio" name="nameStyle" value="invented" checked> Invented (e.g. Akimada Gintasi)</label>
+            <label><input type="radio" name="nameStyle" value="common"> Common (e.g. Donald Peterson)</label>
+          </div>
+          <button type="button" class="btn ghost sm" id="genName">🎲 Generate name</button>
+        </div>
+        <label>First name<input name="firstName" required></label>
+        <label>Last name<input name="lastName" required></label>
+        <div class="full">
+          <span class="muted small">Email pattern</span>
+          <div class="seg patterns" style="margin-top:6px">
+            <label><input type="radio" name="pattern" value="firstlast" checked> firstnamelastname</label>
+            <label><input type="radio" name="pattern" value="first.last"> firstname.lastname</label>
+            <label><input type="radio" name="pattern" value="first_last"> firstname_lastname</label>
+            <label><input type="radio" name="pattern" value="f.last"> f.lastname</label>
+            <label><input type="radio" name="pattern" value="first"> firstname</label>
+          </div>
+        </div>
+        <label class="full">Email (filled from the name, you can edit it)
+          <div class="joined"><input name="username" placeholder="johndoe" required><span>@</span><select name="domain" class="domainSel"></select></div>
+        </label>
+        <div class="full">
+          <span class="muted small">Password</span>
+          <div class="seg" style="margin-top:6px">
+            <label><input type="radio" name="pwMode" value="random" checked> Random</label>
+            <label><input type="radio" name="pwMode" value="own"> Set my own</label>
+          </div>
+        </div>
+        <label class="full" id="ownPwWrap" hidden>Password
+          <div class="joined"><input name="password" minlength="8" placeholder="At least 8 characters"><button type="button" class="btn ghost" data-gen="password">Generate</button></div>
+        </label>
+        <label class="check full"><input type="checkbox" name="changePw"> Ask the user to change the password at first sign-in</label>
+        <div class="full"><button class="btn primary" type="submit">Create user</button></div>
+        <div class="full note" id="lastCreated" hidden style="margin:4px 0 0;background:#ecfdf5;border-color:#a7f3d0;color:#065f46"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- BULK CREATE -->
+  <section id="tab-bulk" class="panel" hidden>
+    <div class="cols">
+      <div class="card">
+        <h2>Bulk create users</h2>
+        <form id="bulkForm" autocomplete="off">
+          <fieldset>
+            <legend>1. Where and how many</legend>
+            <div class="grid2">
+              <label>Domain<select name="domain" class="domainSel"></select></label>
+              <label>How many users<input name="count" type="number" min="1" max="5000" value="10" required></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>2. Random wait between each user</legend>
+            <div class="grid2">
+              <label>At least (seconds)<input name="minWait" type="number" min="0" step="any" value="2" required></label>
+              <label>At most (seconds)<input name="maxWait" type="number" min="0" step="any" value="5" required></label>
+            </div>
+            <p class="hint" id="bulkEta"></p>
+          </fieldset>
+          <fieldset>
+            <legend>3. Names</legend>
+            <div class="seg">
+              <label><input type="radio" name="nameMode" value="invented" checked> Invented names</label>
+              <label><input type="radio" name="nameMode" value="common"> Common names</label>
+              <label><input type="radio" name="nameMode" value="list"> My own list</label>
+            </div>
+            <label id="nameListWrap" hidden>One person per line: First Last (the count follows the list)
+              <textarea name="nameList" rows="6" placeholder="John Smith&#10;Sara Benali"></textarea>
+            </label>
+            <div class="grid2">
+              <label>Email format
+                <select name="format">
+                  <option value="firstlast" selected>firstnamelastname</option>
+                  <option value="first.last">firstname.lastname</option>
+                  <option value="first_last">firstname_lastname</option>
+                  <option value="f.last">f.lastname</option>
+                  <option value="first">firstname</option>
+                </select>
+              </label>
+              <label>Add random digits
+                <select name="digits">
+                  <option value="0" selected>No</option>
+                  <option value="2">2 digits</option>
+                  <option value="3">3 digits</option>
+                  <option value="4">4 digits</option>
+                </select>
+              </label>
+            </div>
+            <p class="hint">Example: <code id="fmtExample"></code></p>
+            <p class="hint">Names never repeat within a run (up to 5,000 users).</p>
+          </fieldset>
+          <fieldset>
+            <legend>4. Password</legend>
+            <div class="seg">
+              <label><input type="radio" name="pwMode" value="random" checked> Random for each user</label>
+              <label><input type="radio" name="pwMode" value="same"> Same for everyone</label>
+            </div>
+            <label id="samePwWrap" hidden>Password for everyone
+              <div class="joined"><input name="samePw" minlength="8" placeholder="At least 8 characters"><button type="button" class="btn ghost" data-gen="samePw">Generate</button></div>
+            </label>
+            <label class="check"><input type="checkbox" name="changePw"> Ask users to change the password at first sign-in</label>
+          </fieldset>
+          <div class="actions">
+            <button type="submit" class="btn primary" id="bulkStart">Start creating</button>
+            <button type="button" class="btn danger" id="bulkStop" hidden>Stop</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="runhead">
+          <h2>Progress</h2>
+          <div class="actions" style="margin:0"><button class="btn ghost sm" id="bulkCopy" disabled>📋 Copy user:password</button><button class="btn ghost sm" id="bulkCsv" disabled>Download CSV</button></div>
+        </div>
+        <div class="progress"><div id="bulkBar"></div></div>
+        <div class="runstats">
+          <div><span id="bkElapsed">0s</span><label>Elapsed</label></div>
+          <div><span id="bkDone">0 / 0</span><label>Done</label></div>
+          <div class="okc"><span id="bkOk">0</span><label>Created</label></div>
+          <div class="errc"><span id="bkFail">0</span><label>Failed</label></div>
+          <div><span id="bkLeft">–</span><label>Time left (about)</label></div>
+        </div>
+        <p id="bulkStatus" class="muted">Not started. Keep this tab open while it runs.</p>
+        <div class="tablewrap short">
+          <table><thead><tr><th>#</th><th>At</th><th>Email</th><th>Password</th><th>Result</th></tr></thead><tbody id="bulkRows"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHANGE DOMAIN -->
+  <section id="tab-rename" class="panel" hidden>
+    <div class="cols">
+      <div class="card">
+        <h2>Change users' main domain</h2>
+        <p class="muted small">Each user's main email moves to the new domain, for example <code>sara@old.com</code> becomes <code>sara@new.com</code>. Google keeps the old address as an alias, so mail sent to it still arrives. The admin account is always skipped.</p>
+        <form id="renameForm">
+          <div class="grid2">
+            <label>Move users from<select name="from" id="rnFrom"></select></label>
+            <label>To domain<select name="to" id="rnTo" class="domainSel"></select></label>
+            <label>Wait at least (s)<input name="minWait" type="number" min="0" step="any" value="1" required></label>
+            <label>Wait at most (s)<input name="maxWait" type="number" min="0" step="any" value="3" required></label>
+          </div>
+          <label class="check"><input type="checkbox" id="rnSkipSusp"> Skip suspended users</label>
+          <label class="check"><input type="checkbox" id="rnKeepAlias" checked> Keep the old address as an alias (mail to it still arrives)</label>
+          <div class="actions">
+            <button type="button" class="btn ghost" id="rnPreview">Preview changes</button>
+            <button type="submit" class="btn primary" id="rnStart" disabled>Change selected users…</button>
+            <button type="button" class="btn danger" id="rnStop" hidden>Stop</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="runhead">
+          <h2>Preview</h2>
+          <span id="rnCount" class="muted small"></span>
+        </div>
+        <div class="progress"><div id="rnBar"></div></div>
+        <p id="rnStatus" class="muted">Pick the domains and click Preview changes.</p>
+        <div class="tablewrap short">
+          <table><thead><tr><th class="cb"><input type="checkbox" id="rnAll" checked></th><th>Current email</th><th>New email</th><th>Result</th></tr></thead><tbody id="rnRows"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- HISTORY -->
+  <section id="tab-history" class="panel" hidden>
+    <div class="cols">
+      <div class="card">
+        <div class="runhead"><h2>Creation history</h2><button class="btn ghost sm" id="hRefresh">↻ Refresh</button></div>
+        <p class="muted small">Every user created from this app is saved on your Mac in <code>history.json</code>, passwords included. Keep that file private.</p>
+        <div class="tablewrap short">
+          <table><thead><tr><th>Date</th><th>Type</th><th>Domain</th><th>Users</th><th>Took</th></tr></thead><tbody id="hRuns"></tbody></table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="runhead">
+          <h2 id="hTitle">Pick a run</h2>
+          <div class="actions" style="margin:0">
+            <button class="btn ghost sm" id="hCsv" disabled>Download CSV</button>
+            <button class="btn ghost sm" id="hCopy" disabled>📋 Copy user:password</button>
+            <button class="btn danger sm" id="hDel" disabled>Remove from history</button>
+          </div>
+        </div>
+        <input id="hSearch" type="search" placeholder="Search in this run" style="margin:8px 0">
+        <div class="tablewrap short">
+          <table><thead><tr><th>#</th><th>Time</th><th>Name</th><th>Email</th><th>Password</th><th>Result</th></tr></thead><tbody id="hUsers"><tr><td colspan="6" class="muted center">Click a run on the left to see its users.</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="confirm">
+  <h3 id="cfTitle"></h3>
+  <div id="cfBody"></div>
+  <p class="muted small">Type <strong id="cfWord"></strong> to confirm:</p>
+  <input id="cfTyped" autocomplete="off">
+  <div class="actions end">
+    <button class="btn ghost" id="cfCancel">Cancel</button>
+    <button class="btn danger solid" id="cfOk" disabled>Confirm</button>
+  </div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
